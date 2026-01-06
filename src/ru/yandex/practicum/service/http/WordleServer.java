@@ -1,4 +1,4 @@
-package ru.yandex.practicum;
+package ru.yandex.practicum.service.http;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -12,6 +12,13 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+import ru.yandex.practicum.service.http.WordleServerClient.WordleServerClientResultTypeToken;
+import ru.yandex.practicum.service.WordleServerClientResult;
+import ru.yandex.practicum.model.WordleServerStatistic;
+import ru.yandex.practicum.model.WordleServerStatistic.WordleServerStatisticItem;
+import ru.yandex.practicum.loader.WordleServerStatisticLoader;
 
 public class WordleServer {
 
@@ -19,6 +26,7 @@ public class WordleServer {
 
     public final int port;
     private final WordleServerStatisticLoader loader;
+    private HttpServer httpServer;
 
     public static void main(String[] args) throws IOException {
         WordleServer server = new WordleServer(8080);
@@ -31,48 +39,63 @@ public class WordleServer {
     }
 
     public void run() throws IOException {
-        HttpServer httpServer = HttpServer.create();
+        httpServer = HttpServer.create();
         httpServer.bind(new InetSocketAddress(8080), 0);
         httpServer.createContext("/api/statistic", new WordleServerStatisticHandler(this));
         httpServer.start();
         System.out.println("Wordle Server Started");
     }
 
-    private WordleServerStatistic.WordleServerStatisticItem postStatistics(WordleServerClientResult result) throws IOException {
+    private WordleServerStatisticItem postStatistics(WordleServerClientResult result) throws IOException {
         WordleServerStatistic statistic = loader.load();
-        Optional<WordleServerStatistic.WordleServerStatisticItem> oldItem = statistic.getRating().stream().filter(item -> item.getUsername().equalsIgnoreCase(result.getUsername())).findFirst();
+        Optional<WordleServerStatistic.WordleServerStatisticItem> oldItem =
+            statistic.getRating().stream()
+                .filter(item -> item.getUsername().equalsIgnoreCase(result.getUsername()))
+                .findFirst();
         WordleServerStatistic.WordleServerStatisticItem item;
         if (oldItem.isPresent()) {
             item = oldItem.get();
         } else {
-            item = new WordleServerStatistic.WordleServerStatisticItem(result.getUsername(), 0);
+            item = new WordleServerStatistic.WordleServerStatisticItem(result.getUsername(), 0,
+                result.getSteps(),  result.isGetHint(), result.isWin());
             statistic.getRating().add(item);
         }
-        item.incCount();
+        item.incStatistic(result.getSteps(),  result.isGetHint(), result.isWin());
+        AtomicInteger counter = new AtomicInteger(1);
+        statistic.setRating(statistic.getRating().stream()
+            .sorted(Comparator
+                .comparing(WordleServerStatisticItem::getCountWin).reversed()
+                .thenComparing(WordleServerStatisticItem::getCountHint)
+                .thenComparing(WordleServerStatisticItem::getAvrSteps)
+            )
+            .peek(i -> i.setRate(counter.getAndIncrement()))
+            .collect(Collectors.toList()));
         loader.save(statistic);
         return item;
     }
 
     private WordleServerStatistic getStatisticForUser(String username) throws IOException {
         WordleServerStatistic statistic = loader.load();
-        int start = 0;
-        while (start < statistic.getRating().size()) {
-            WordleServerStatistic.WordleServerStatisticItem item = statistic.getRating().get(start);
-            if (item.getUsername().equalsIgnoreCase(username)) {
-                break;
+        if (statistic.getRating().size() > 10) {
+            WordleServerStatisticItem targetUser = null;
+            if (username != null && !username.trim().isEmpty()) {
+                targetUser = statistic.getRating().stream()
+                    .filter(item -> item.getUsername().equalsIgnoreCase(username.trim()))
+                    .findFirst()
+                    .orElse(null);
             }
-            start++;
+
+            List<WordleServerStatisticItem> top10 = new ArrayList<>(statistic.getRating().stream()
+                .limit(10)
+                .toList());
+            if (targetUser != null && !top10.contains(targetUser)) {
+                top10.add(targetUser);
+            }
+            statistic.setRating(top10);
+
         }
-        if(start < statistic.getRating().size()) {
-            WordleServerStatistic localStatistic = new WordleServerStatistic();
-            int from = Math.max(0, start - 5);
-            int to = Math.min(statistic.getRating().size(), start + 5);
-            localStatistic.setStart(from);
-            localStatistic.setRating(statistic.getRating().subList(from, to));
-            return localStatistic;
-        } else {
-            return statistic;
-        }
+
+        return statistic;
     }
 
     public static class WordleServerStatisticHandler implements HttpHandler {
@@ -100,6 +123,7 @@ public class WordleServer {
                     System.out.println("unknown method: " + exchange.getRequestMethod());
                     exchange.sendResponseHeaders(405, -1);
             }
+            exchange.close();
         }
 
         private void handleGetStatistics(URI requestURI, OutputStream responseBody) throws IOException {
@@ -117,7 +141,7 @@ public class WordleServer {
             Gson gson = new GsonBuilder()
                     .setPrettyPrinting()
                     .create();
-            WordleServerClientResult result = gson.fromJson(new InputStreamReader(requestBody, StandardCharsets.UTF_8), new WordleServerClient.WordleServerClientResultTypeToken().getType());
+            WordleServerClientResult result = gson.fromJson(new InputStreamReader(requestBody, StandardCharsets.UTF_8), new WordleServerClientResultTypeToken().getType());
             WordleServerStatistic.WordleServerStatisticItem item = server.postStatistics(result);
             try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(responseBody, StandardCharsets.UTF_8))) {
                 gson.toJson(item, writer);
@@ -138,5 +162,10 @@ public class WordleServer {
             }
             return query_pairs;
         }
+    }
+
+    public void stop() {
+        httpServer.stop(0);
+        System.out.println("Server stopped");
     }
 }

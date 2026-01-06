@@ -1,6 +1,6 @@
-package ru.yandex.practicum;
+package ru.yandex.practicum.exceptions;
 
-public abstract class WordleGameException extends Exception {
+public class WordleGameException extends Exception {
 
     private String word;
 

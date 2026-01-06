@@ -1,13 +1,21 @@
-package ru.yandex.practicum;
+package ru.yandex.practicum.model;
+
+import static java.util.Objects.isNull;
+import static ru.yandex.practicum.service.WordleGame.WORD_LENGTH;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
+import ru.yandex.practicum.exceptions.WordleGameWrongWordException;
 
 public class WordleDictionary {
 
     private final List<String> words = new ArrayList<>();
+
+    private final Set<String> wordsSet = new HashSet<>();
 
     private final Random random = new Random();
 
@@ -40,22 +48,33 @@ public class WordleDictionary {
     }
 
     public static String normalizeWord(String rawWord) throws WordleGameWrongWordException {
-        if (rawWord == null) {
+        if (isNull(rawWord)) {
             throw new WordleGameWrongWordException(rawWord);
         }
-        return rawWord.toLowerCase().replaceAll("ё", "е");
+        return rawWord.trim().toLowerCase().replaceAll("ё", "е");
     }
 
     public void add(String word) {
-        words.add(word);
+        if (isNull(word)) {
+            return;
+        }
+
+        String clearWord = word.trim().toLowerCase().replace('ё', 'е');
+
+        if (clearWord.length() == WORD_LENGTH) {
+            if (!wordsSet.contains(clearWord)) {
+                words.add(clearWord);
+                wordsSet.add(clearWord);
+            }
+        }
     }
 
-    public Collection<String> getAll() {
+    public List<String> getAll() {
         return words;
     }
 
     public boolean contains(String candidate) {
-        return words.contains(candidate);
+        return wordsSet.contains(candidate);
     }
 
     public boolean isEmpty() {
@@ -64,6 +83,7 @@ public class WordleDictionary {
 
     public void addAll(Collection<String> words) {
         this.words.addAll(words);
+        wordsSet.addAll(words);
     }
 
     public int size() {

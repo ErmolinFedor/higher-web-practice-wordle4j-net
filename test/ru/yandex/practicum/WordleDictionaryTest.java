@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import ru.yandex.practicum.model.WordleDictionary;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

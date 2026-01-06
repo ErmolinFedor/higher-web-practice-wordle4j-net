@@ -1,4 +1,4 @@
-package ru.yandex.practicum;
+package ru.yandex.practicum.service.http;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -11,6 +11,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import ru.yandex.practicum.service.WordleServerClientResult;
+import ru.yandex.practicum.model.WordleServerStatistic;
+import ru.yandex.practicum.loader.WordleServerStatisticLoader.WordleServerStatisticTypeToken;
 
 public class WordleServerClient {
 
@@ -55,7 +58,7 @@ public class WordleServerClient {
         HttpResponse.BodyHandler<String> handler = HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8);
         HttpResponse<String> httpResponse = httpClient.send(httpRequest, handler);
         if(httpResponse.statusCode() == 200) {
-            WordleServerStatistic statistic = gson.fromJson(httpResponse.body(), new WordleServerStatisticLoader.WordleServerStatisticTypeToken().getType());
+            WordleServerStatistic statistic = gson.fromJson(httpResponse.body(), new WordleServerStatisticTypeToken().getType());
             return statistic;
         } else {
             throw new RuntimeException("Failed : HTTP error code : " + httpResponse.statusCode());
