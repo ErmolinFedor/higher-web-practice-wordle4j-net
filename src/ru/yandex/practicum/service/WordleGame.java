@@ -1,10 +1,13 @@
-package ru.yandex.practicum;
+package ru.yandex.practicum.service;
 
 import java.io.PrintWriter;
 import java.util.*;
-
-import static ru.yandex.practicum.WordleDictionary.wordHasAllLetters;
-import static ru.yandex.practicum.WordleDictionary.wordHasAnyLetter;
+import ru.yandex.practicum.exceptions.WordleGameException;
+import ru.yandex.practicum.exceptions.WordleGameNoSuchWordException;
+import ru.yandex.practicum.exceptions.WordleGameNoSuggestionsFoundException;
+import ru.yandex.practicum.exceptions.WordleGameWrongWordException;
+import ru.yandex.practicum.exceptions.WordleGameWrongWordLengthException;
+import ru.yandex.practicum.model.WordleDictionary;
 
 public class WordleGame {
     public static final int WORD_LENGTH = 5;
@@ -15,8 +18,10 @@ public class WordleGame {
     private final Set<Character> skipLetters = new HashSet<>();
     private final Set<Character> maybeLetters = new HashSet<>();
     private final List<Character> okLetters = new ArrayList<>();
+    private List<String> guessWord = new ArrayList<>(gameDictionary.getAll());
     private String answer;
     private int steps = -1;
+    private final Random random = new Random();
 
     public WordleGame(PrintWriter log, WordleDictionary someDictionary) throws WordleGameWrongWordException {
         this.log = log;
@@ -104,61 +109,52 @@ public class WordleGame {
         return String.format("попыток %d/%d", Math.abs(steps), MAX_STEPS);
     }
 
-    public String guessWord(String rawCandidate, String resume) throws WordleGameException {
-        String candidate = WordleDictionary.normalizeWord(rawCandidate);
-        if (resume.isEmpty()) {
-            return gameDictionary.getRandomWord(true);
+    public String guessWord() throws WordleGameException {
+        if (guessWord.isEmpty()) {
+            throw new WordleGameNoSuggestionsFoundException("Нет подходящих слов");
         }
-        for (int c = 0; c < candidate.length(); c++) {
-            switch (resume.charAt(c)) {
-                case '-':
-                    skipLetters.add(candidate.charAt(c));
-                    break;
-                case '^':
-                    maybeLetters.add(candidate.charAt(c));
-                    break;
-                case '+':
-                    okLetters.set(c, candidate.charAt(c));
-                    break;
-                default:
-                    throw new RuntimeException("неизвестный символ в коде слова: " + resume.charAt(c));
-            }
-        }
-        Set<Character> allLetters = new HashSet<>(maybeLetters);
-        for (Character c : okLetters) {
-            if (c != null) {
-                allLetters.add(c);
-            }
-        }
+        int index = random.nextInt(guessWord.size());
+        return guessWord.remove(index);
+    }
 
-        List<String> nextWords = new ArrayList<>();
-        for (String word : gameDictionary.getAll()) {
-            if (!skipLetters.isEmpty() && wordHasAnyLetter(word, skipLetters) > 0) { //не содержит неправильных букв
-                if (word.equals(answer)) {
-                    throw new RuntimeException("ошибочно удален верный ответ " + answer);
-                }
-                continue;
+    public void setGuessWords() {
+        guessWord = filterWordsByLetters(gameDictionary.getAll(), answer);
+    }
+
+    public static List<String> filterWordsByLetters(List<String> wordList, String answer) {
+        Map<Character, Integer> answerLetterCount = countLetters(answer.toLowerCase());
+
+        List<String> result = new ArrayList<>();
+        for (String word : wordList) {
+            if (containsAllLetters(word.toLowerCase(), answerLetterCount)) {
+                result.add(word);
             }
-            if (!allLetters.isEmpty() && !wordHasAllLetters(word, allLetters)) { //содержит правильные буквы по максимуму
-                if (word.equals(answer)) {
-                    throw new RuntimeException("ошибочно удален верный ответ " + answer);
-                }
-                continue;
-            }
-            if (!okLetters.isEmpty() && !WordleDictionary.wordHasLettersInPlace(word, okLetters)) {
-                if (word.equals(answer)) {
-                    throw new RuntimeException("ошибочно удален верный ответ " + answer);
-                }
-                continue;
-            }
-            nextWords.add(word);
         }
-        gameDictionary.clear();
-        gameDictionary.addAll(nextWords);
-        if (nextWords.isEmpty()) {
-            throw new WordleEmptyCandidatesException(skipLetters, maybeLetters, okLetters);
+        return result;
+    }
+
+    private static Map<Character, Integer> countLetters(String word) {
+        Map<Character, Integer> letterCount = new HashMap<>();
+        for (char c : word.toCharArray()) {
+            letterCount.put(c, letterCount.getOrDefault(c, 0) + 1);
         }
-        return gameDictionary.getRandomWord(true); //в идеале будет 1 из 1
+        return letterCount;
+    }
+
+    private static boolean containsAllLetters(String word, Map<Character, Integer> targetCount) {
+        Map<Character, Integer> wordCount = countLetters(word);
+
+        for (Map.Entry<Character, Integer> entry : targetCount.entrySet()) {
+            char letter = entry.getKey();
+            int requiredCount = entry.getValue();
+
+
+            // Если в слове нет такой буквы или её меньше, чем нужно — не подходит
+            if (!wordCount.containsKey(letter) || wordCount.get(letter) < requiredCount) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public void setOkLetters(Character[] characters) {
@@ -173,5 +169,9 @@ public class WordleGame {
 
     public void setSkipLetters(Character[] chars) {
         skipLetters.addAll(Arrays.asList(chars));
+    }
+
+    public int getSteps() {
+        return steps;
     }
 }

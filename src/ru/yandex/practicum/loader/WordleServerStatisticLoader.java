@@ -1,16 +1,17 @@
-package ru.yandex.practicum;
+package ru.yandex.practicum.loader;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 
 import java.io.*;
+import ru.yandex.practicum.model.WordleServerStatistic;
 
 public class WordleServerStatisticLoader {
 
     private final String jsonDatabaseFile;
 
-    WordleServerStatisticLoader(String jsonDatabaseFile) {
+    public WordleServerStatisticLoader(String jsonDatabaseFile) {
         this.jsonDatabaseFile = jsonDatabaseFile;
     }
 

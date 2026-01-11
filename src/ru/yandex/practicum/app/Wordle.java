@@ -1,8 +1,19 @@
-package ru.yandex.practicum;
+package ru.yandex.practicum.app;
+
+import static ru.yandex.practicum.service.WordleGame.MAX_STEPS;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.Scanner;
+import ru.yandex.practicum.exceptions.WordleGameNoSuggestionsFoundException;
+import ru.yandex.practicum.model.WordleDictionary;
+import ru.yandex.practicum.loader.WordleDictionaryLoader;
+import ru.yandex.practicum.service.WordleGame;
+import ru.yandex.practicum.model.WordleServerStatistic;
+import ru.yandex.practicum.model.WordleServerStatistic.WordleServerStatisticItem;
+import ru.yandex.practicum.exceptions.WordleGameException;
+import ru.yandex.practicum.service.WordleServerClientResult;
+import ru.yandex.practicum.service.http.WordleServerClient;
 
 public class Wordle {
 
@@ -21,7 +32,6 @@ public class Wordle {
     public static void main(String[] args) {
         try (FileOutputStream fos = new FileOutputStream("log.txt"); Writer writer = new OutputStreamWriter(fos, StandardCharsets.UTF_8)) {
             PrintWriter log = new PrintWriter(writer, true);
-            //log = new PrintWriter(System.out, true);
             try {
                 WordleDictionary wordleDictionary = new WordleDictionaryLoader(log).loadDictionaryFromFile(WORDS_FILE);
                 WordleGame wordleGame = new WordleGame(log, wordleDictionary);
@@ -38,15 +48,22 @@ public class Wordle {
         log.println("начало игры");
         Scanner scanner = new Scanner(System.in);
         wordleGame.reset();
-        String lastResume = "";
+        wordleGame.setGuessWords();
         String lastCandidate = "";
         int usedGuess = 0;
         System.out.println("Угадайте слово из пяти букв, у вас шесть попыток \nEnter - ввод слова или подсказка");
         while (!wordleGame.isEnd()) {
             log.println("ждём ввода слова");
             String candidate = scanner.nextLine();
-            String guess = wordleGame.guessWord(lastCandidate, lastResume);
+
             if (candidate.isBlank()) {
+                String guess = "";
+                try {
+                    guess = wordleGame.guessWord();
+                } catch (WordleGameNoSuggestionsFoundException e) {
+                    log.println(e);
+                }
+
                 log.println("пользователь воспользовался подсказкой: " + guess);
                 usedGuess++;
                 candidate = guess;
@@ -61,7 +78,6 @@ public class Wordle {
                 String state = wordleGame.getState();
                 log.println("результат проверки слова получен");
                 System.out.println(resume + " " + state);
-                lastResume = resume;
                 lastCandidate = candidate;
             } catch (WordleGameException e) {
                 System.out.println(e.getMessage());
@@ -78,7 +94,7 @@ public class Wordle {
             if(username.isBlank()) {
                 return;
             }
-            sendResult(new WordleServerClientResult(username));
+            sendResult(new WordleServerClientResult(username, MAX_STEPS + wordleGame.getSteps(), usedGuess > 0, true));
         }
 
     }
@@ -88,9 +104,8 @@ public class Wordle {
         wordleClient.sendResult(result);
         WordleServerStatistic statistic = wordleClient.getStatistic(result.getUsername());
         System.out.println("Статистика побед:");
-        for (int pos = 0; pos < statistic.getRating().size(); pos++) {
-            WordleServerStatistic.WordleServerStatisticItem item = statistic.getRating().get(pos);
-            System.out.printf("%d. %s:\t%d\n", pos + statistic.getStart() + 1, item.getUsername(), item.getCount());
+        for (WordleServerStatisticItem item: statistic.getRating()) {
+            System.out.printf("%d. %s:\t%d\n", item.getRate(), item.getUsername(), item.getCountWin());
         }
     }
 
